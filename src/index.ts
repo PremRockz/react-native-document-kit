@@ -13,8 +13,12 @@ export type {
 export {openAppSettings} from './camera/cameraPermission';
 export {
   clearDownloadCache,
+  clearSavedFiles,
+  deleteSavedFile,
   downloadFile,
+  saveToApp,
   saveToDevice,
+  savedFileUri,
 } from './download/download';
 export type {
   DownloadNotification,
@@ -23,9 +27,13 @@ export type {
   DownloadRequest,
   DownloadResult,
   DownloadedFile,
+  KeepableFile,
+  SaveToAppOptions,
+  SaveToAppResult,
   SaveToDeviceOptions,
   SaveToDeviceResult,
   SaveableFile,
+  SavedFile,
 } from './download/download';
 export type {
   CameraMode,

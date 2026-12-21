@@ -44,6 +44,7 @@ The APK is built from [`example/`](example/) by a GitHub Action on every release
 | 📂 | **Document picker** | Files, Google Drive, iCloud… filtered by type, original names kept |
 | ⬇️ | **Downloads** | Cached, retried and resumed, with progress, cancel and a notification |
 | 💾 | **Save to device** | `Download/` folder on Android (no permission), Save to Files on iOS |
+| 🗄️ | **Keep in the app** | `saveToApp` copies a file into private storage the OS never clears, for note photos and attachments |
 | 👀 | **In-app preview** | PDF, images, text, CSV and HTML; video and audio streamed |
 | 🎨 | **Theming & text** | Every colour, the font and every label can be changed |
 

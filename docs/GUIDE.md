@@ -682,6 +682,72 @@ const saved = await saveToDevice(
 
 Deletes every cached download, for example on logout.
 
+#### `saveToApp(file, options?) → Promise<SaveToAppResult>`
+
+Every file DocumentKit returns is in your app's cache, which the OS can clear
+when storage runs low. `saveToApp` copies a file into the app's own private
+storage, which is never cleared, for files the app keeps: note photos,
+attachments, offline copies.
+
+```ts
+import {saveToApp, savedFileUri} from 'react-native-document-kit';
+
+const result = await capturePhoto();
+if (result.status === 'picked') {
+  const kept = await saveToApp(result.files[0], {folder: 'notes'});
+  if (kept.status === 'saved') {
+    await saveNote({...note, photoPath: kept.file.path}); // "notes/Image_1700000000000.jpg"
+  }
+}
+
+// Later, anywhere (synchronous):
+<Image source={{uri: savedFileUri(note.photoPath)}} />
+```
+
+| Option | Type | |
+|---|---|---|
+| `folder` | `string` | Folder inside the saved-files folder, e.g. `"notes"` or `"notes/2024"`. Defaults to the top level |
+| `fileName` | `string` | Name for the kept copy. Defaults to the source file's name |
+
+- **Store `path`, not `uri`.** On iOS the app's folder moves with every app
+  update, so a stored `file://` URI stops working. `savedFileUri(path)` always
+  gives the current one.
+- **Names:** spaces and path characters become `_`. A name already taken gets
+  `-2`, `-3`… so nothing is overwritten.
+- **Sources:** any `file://` URI, so a `PickedFile` or a `DownloadedFile` can be
+  passed as it is, and `content://` URIs on Android. The source is copied, not
+  moved.
+- **Where:** Android `filesDir/document-kit/saved`, iOS
+  `Application Support/document-kit/saved`. Not visible in Files or Downloads,
+  included in the device backup, removed when the app is uninstalled. Use
+  `saveToDevice` when the user should get the file.
+- Resolves `{status: 'saved', file}` or `{status: 'failed', error}`; never rejects.
+
+```ts
+interface SavedFile {
+  path: string;     // "notes/Image_1700000000000.jpg", relative to the saved-files folder
+  uri: string;      // file://, valid until the app is updated (iOS)
+  name: string;
+  mimeType: string;
+  size: number;     // bytes
+}
+```
+
+#### `savedFileUri(path) → string`
+
+The current `file://` URI of a saved file. Synchronous, so it can be used while
+rendering.
+
+#### `deleteSavedFile(path) → Promise<boolean>`
+
+Deletes one saved file. Resolves `false` when it was already gone or could not
+be deleted. A path that would leave the saved-files folder (`../`) is refused.
+
+#### `clearSavedFiles(folder?) → Promise<boolean>`
+
+Deletes every saved file in `folder`, or every saved file when it is left out,
+for example on logout. Resolves `false` when the files could not be deleted.
+
 ### `openAppSettings()`
 
 Opens your app's page in the system Settings. Use it when a result has
@@ -857,6 +923,7 @@ const open = (doc: Doc) =>
 
 ```ts
 await clearDownloadCache();
+await clearSavedFiles(); // also the files kept with saveToApp
 ```
 
 ## Theming
@@ -1000,7 +1067,7 @@ Download notification text is passed per call, in `notification` (see
   or a system picker is open, that pick is lost and the user picks again.
 - **Storage:** returned files live in `cacheDir/document-kit` (Android) or
   `Caches/document-kit` (iOS). The OS can clear caches under storage pressure,
-  so upload or move files you need to keep.
+  so upload files you need to keep, or keep them with `saveToApp`.
 
 ## Troubleshooting
 

@@ -37,9 +37,21 @@ export type NativeSaveResult = {
   location?: string;
 };
 
+export type NativeSavedFile = {
+  /** Relative to the saved-files folder, e.g. "notes/Image_1700000000000.jpg". */
+  path: string;
+  /** file:// URI of the saved copy. */
+  uri: string;
+  name: string;
+  mimeType: string;
+  size: number;
+};
+
 /**
  * Downloads into a shared cache (Caches/document-kit/downloads), keyed by cacheKey,
- * and saves cached files to the device.
+ * saves cached files to the device, and keeps files in the app's own storage
+ * (Android filesDir/document-kit/saved, iOS Application Support/document-kit/saved),
+ * which the OS never clears.
  *
  * Rejection codes: E_CANCELLED, E_HTTP (userInfo.status), E_NETWORK,
  * E_STORAGE, E_BUSY, E_NO_ACTIVITY.
@@ -73,6 +85,18 @@ export interface Spec extends TurboModule {
     notification: NativeDownloadNotification | null,
   ): Promise<NativeSaveResult>;
   clearDownloadCache(): Promise<void>;
+  /**
+   * Copies fileUri (file://, or content:// on Android) into saved/<folder>.
+   * fileName '' keeps the source's name; a taken name gets a "-2", "-3"… suffix.
+   * folder '' saves at the top level. Rejects E_STORAGE.
+   */
+  saveToApp(fileUri: string, fileName: string, folder: string): Promise<NativeSavedFile>;
+  /** file:// URI of the saved-files folder, ending in "/". The folder may not exist yet. */
+  savedFilesDirectory(): string;
+  /** Resolves false when nothing was there. Rejects E_STORAGE, also for a path outside the folder. */
+  deleteSavedFile(path: string): Promise<boolean>;
+  /** folder '' clears every saved file. Rejects E_STORAGE. */
+  clearSavedFiles(folder: string): Promise<void>;
 }
 
 export default TurboModuleRegistry.getEnforcing<Spec>('DocumentKitDownloader');

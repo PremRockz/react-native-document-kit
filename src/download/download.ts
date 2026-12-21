@@ -346,3 +346,94 @@ export const saveToDevice = async (
 /** Deletes every cached download, e.g. on logout. */
 export const clearDownloadCache = (): Promise<void> =>
   NativeDocumentKitDownloader.clearDownloadCache();
+
+/**
+ * A file kept in the app's own storage. Store `path`, not `uri`: on iOS the
+ * app's folder moves with every app update, so a stored file:// URI goes stale.
+ * Get a fresh URI with savedFileUri(path).
+ */
+export interface SavedFile {
+  /** Relative to the saved-files folder, e.g. "notes/Image_1700000000000.jpg". */
+  path: string;
+  /** file:// URI, valid until the app is updated (iOS). */
+  uri: string;
+  name: string;
+  mimeType: string;
+  size: number;
+}
+
+export interface SaveToAppOptions {
+  /** Folder inside the saved-files folder, e.g. "notes" or "notes/2024". Defaults to the top level. */
+  folder?: string;
+  /** Name for the kept copy. Defaults to the source file's name. A taken name gets "-2", "-3"… */
+  fileName?: string;
+}
+
+export type SaveToAppResult =
+  | {status: 'saved'; file: SavedFile}
+  | {status: 'failed'; error: unknown};
+
+/** Any file with a uri: a PickedFile, a DownloadedFile, or your own. */
+export interface KeepableFile {
+  /** file:// (any platform) or content:// (Android). */
+  uri: string;
+}
+
+let savedFilesRoot: string | null = null;
+
+const savedFilesDirectory = (): string =>
+  (savedFilesRoot ??= NativeDocumentKitDownloader.savedFilesDirectory());
+
+/**
+ * Copies a file into the app's private storage, which the OS never clears
+ * (unlike the cache, where picked and downloaded files live). Not visible to
+ * the user in Files or Downloads; removed when the app is uninstalled.
+ * Never rejects.
+ */
+export const saveToApp = async (
+  file: KeepableFile,
+  options: SaveToAppOptions = {},
+): Promise<SaveToAppResult> => {
+  try {
+    const saved = await NativeDocumentKitDownloader.saveToApp(
+      file.uri,
+      options.fileName ?? '',
+      options.folder ?? '',
+    );
+    return {status: 'saved', file: saved};
+  } catch (error) {
+    return {status: 'failed', error};
+  }
+};
+
+/** file:// URI for a SavedFile's path, e.g. for <Image source={{uri}} />. Synchronous. */
+export const savedFileUri = (path: string): string =>
+  savedFilesDirectory() +
+  path
+    .split('/')
+    .filter(segment => segment.length > 0)
+    .map(encodeURIComponent)
+    .join('/');
+
+/** Deletes one saved file. Resolves false when it was already gone or could not be deleted. Never rejects. */
+export const deleteSavedFile = async (path: string): Promise<boolean> => {
+  try {
+    return await NativeDocumentKitDownloader.deleteSavedFile(path);
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Deletes every saved file in `folder`, or every saved file when it is left
+ * out, e.g. on logout. Resolves false when the folder could not be cleared.
+ * Never rejects.
+ */
+export const clearSavedFiles = async (folder?: string): Promise<boolean> => {
+  try {
+    await NativeDocumentKitDownloader.clearSavedFiles(folder ?? '');
+    return true;
+  } catch {
+    return false;
+  }
+};
