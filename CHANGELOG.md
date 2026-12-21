@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- **Keep files in the app:** `saveToApp(file, {folder, fileName})` copies a picked, captured or downloaded file into the app's private storage (Android `filesDir`, iOS Application Support), which the OS never clears, unlike the cache every other call returns files in. It returns a `SavedFile` with a relative `path`; store that, and get a fresh `file://` URI with `savedFileUri(path)`, because the iOS app folder moves on every app update. `deleteSavedFile(path)` and `clearSavedFiles(folder?)` remove them. None of them reject.
+
 ## 0.2.0
 
 - **Expo config plugin:** add `"react-native-document-kit"` to `plugins` in `app.json`. It adds the iOS camera and microphone permission texts (`cameraPermission`, `microphonePermission`) and raises Android `minSdkVersion` to 29, and `compileSdkVersion` to 36 where Expo's default is lower. `"microphonePermission": false` leaves the microphone out: no iOS text, and `RECORD_AUDIO` is removed on Android. Works in development builds (`expo prebuild`, EAS Build), not in Expo Go. Replaces the `expo-build-properties` setup from the README.

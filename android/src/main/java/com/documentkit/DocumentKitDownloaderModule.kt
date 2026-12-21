@@ -132,6 +132,48 @@ class DocumentKitDownloaderModule(reactContext: ReactApplicationContext) :
     }
   }
 
+  override fun saveToApp(fileUri: String, fileName: String, folder: String, promise: Promise) {
+    fileWorker.execute {
+      val context = reactApplicationContext
+      try {
+        val saved = DocumentKitSavedFiles.save(context, fileUri.toUri(), fileName, folder)
+        promise.resolve(Arguments.createMap().apply {
+          putString("path", DocumentKitSavedFiles.relativePath(context, saved))
+          putString("uri", Uri.fromFile(saved).toString())
+          putString("name", saved.name)
+          putString("mimeType", DocumentKitFiles.mimeTypeOf(saved))
+          putDouble("size", saved.length().toDouble())
+        })
+      } catch (error: Exception) {
+        // A content:// source can also throw SecurityException once its grant has ended.
+        promise.reject(E_STORAGE, "Could not save the file to the app's storage", error)
+      }
+    }
+  }
+
+  override fun savedFilesDirectory(): String = DocumentKitSavedFiles.rootUri(reactApplicationContext)
+
+  override fun deleteSavedFile(path: String, promise: Promise) {
+    fileWorker.execute {
+      try {
+        promise.resolve(DocumentKitSavedFiles.delete(reactApplicationContext, path))
+      } catch (error: Exception) {
+        promise.reject(E_STORAGE, "Could not delete the saved file", error)
+      }
+    }
+  }
+
+  override fun clearSavedFiles(folder: String, promise: Promise) {
+    fileWorker.execute {
+      try {
+        DocumentKitSavedFiles.clear(reactApplicationContext, folder)
+        promise.resolve(null)
+      } catch (error: Exception) {
+        promise.reject(E_STORAGE, "Could not clear the saved files", error)
+      }
+    }
+  }
+
   private fun downloadToCache(
     downloadId: String,
     active: ActiveDownload,

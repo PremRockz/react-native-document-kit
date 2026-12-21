@@ -9,6 +9,7 @@
 #import "DocumentKitDownloadCache.h"
 #import "DocumentKitFileUtils.h"
 #import "DocumentKitPresenter.h"
+#import "DocumentKitSavedFiles.h"
 
 static NSString *const DocumentKitErrorCancelled = @"E_CANCELLED";
 static NSString *const DocumentKitErrorHttp = @"E_HTTP";
@@ -79,6 +80,8 @@ static BOOL DocumentKitIsTransientError(NSError *_Nullable error)
   NSMutableDictionary<NSNumber *, DocumentKitDownload *> *_downloadsByTask;
   RCTPromiseResolveBlock _pendingSaveResolve;
   NSURL *_pendingSaveDirectory;
+  /// Saved-file copies and deletes: short, serial, and never behind download callbacks.
+  dispatch_queue_t _fileQueue;
   /// Set on reload: the session is gone, so nothing may retry or settle a promise.
   std::atomic<bool> _isInvalidated;
 }
@@ -97,6 +100,7 @@ RCT_EXPORT_MODULE()
     _delegateQueue.maxConcurrentOperationCount = 1;
     _downloadsById = [NSMutableDictionary dictionary];
     _downloadsByTask = [NSMutableDictionary dictionary];
+    _fileQueue = dispatch_queue_create("com.documentkit.saved-files", DISPATCH_QUEUE_SERIAL);
 
     NSURLSessionConfiguration *configuration = NSURLSessionConfiguration.defaultSessionConfiguration;
     configuration.timeoutIntervalForRequest = DocumentKitIdleTimeout;
@@ -237,6 +241,66 @@ RCT_EXPORT_MODULE()
     [DocumentKitDownloadCache clear];
     resolve(nil);
   }];
+}
+
+- (void)saveToApp:(NSString *)fileUri
+         fileName:(NSString *)fileName
+           folder:(NSString *)folder
+          resolve:(RCTPromiseResolveBlock)resolve
+           reject:(RCTPromiseRejectBlock)reject
+{
+  dispatch_async(_fileQueue, ^{
+    NSURL *sourceURL = [NSURL URLWithString:fileUri];
+    if (sourceURL == nil || !sourceURL.isFileURL) {
+      reject(DocumentKitErrorStorage, @"Only local files can be saved", nil);
+      return;
+    }
+    NSError *error = nil;
+    NSURL *savedURL = [DocumentKitSavedFiles saveFileAtURL:sourceURL fileName:fileName folder:folder error:&error];
+    if (savedURL == nil) {
+      reject(DocumentKitErrorStorage, @"Could not save the file to the app's storage", error);
+      return;
+    }
+    NSDictionary *described = [DocumentKitFileUtils describeFileAtURL:savedURL];
+    resolve(@{
+      @"path" : [DocumentKitSavedFiles relativePathOf:savedURL],
+      @"uri" : described[@"uri"],
+      @"name" : described[@"name"],
+      @"mimeType" : described[@"mimeType"],
+      @"size" : described[@"size"],
+    });
+  });
+}
+
+- (NSString *)savedFilesDirectory
+{
+  NSString *rootUri = [DocumentKitSavedFiles rootURL].absoluteString;
+  return [rootUri hasSuffix:@"/"] ? rootUri : [rootUri stringByAppendingString:@"/"];
+}
+
+- (void)deleteSavedFile:(NSString *)path resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  dispatch_async(_fileQueue, ^{
+    NSError *error = nil;
+    BOOL deleted = [DocumentKitSavedFiles deleteFileAtPath:path error:&error];
+    if (!deleted && error != nil) {
+      reject(DocumentKitErrorStorage, @"Could not delete the saved file", error);
+      return;
+    }
+    resolve(@(deleted));
+  });
+}
+
+- (void)clearSavedFiles:(NSString *)folder resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  dispatch_async(_fileQueue, ^{
+    NSError *error = nil;
+    if (![DocumentKitSavedFiles clearFolder:folder error:&error]) {
+      reject(DocumentKitErrorStorage, @"Could not clear the saved files", error);
+      return;
+    }
+    resolve(nil);
+  });
 }
 
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:
